@@ -1,0 +1,56 @@
+# version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: identityhub-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-identityhub}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secure_password_change_me}
+      POSTGRES_DB: ${DB_NAME:-identityhub_jira}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-identityhub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - identityhub-network
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: identityhub-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: ${PORT:-3000}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-identityhub}
+      DB_PASSWORD: ${DB_PASSWORD:-secure_password_change_me}
+      DB_NAME: ${DB_NAME:-identityhub_jira}
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      JWT_EXPIRY: ${JWT_EXPIRY:-24h}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    ports:
+      - "${PORT:-3000}:3000"
+    networks:
+      - identityhub-network
+    volumes:
+      - .:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:
+
+networks:
+  identityhub-network:
+    driver: bridge
